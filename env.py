@@ -3,11 +3,13 @@ import numpy as np
 import pygame
 from enum import Enum
 
+
 class Direction(Enum):
     UP = 0
     DOWN = 1
     LEFT = 2
     RIGHT = 3
+
 
 class SnakeEnv:
     def __init__(self, w=20, h=20, render=False):
@@ -52,22 +54,37 @@ class SnakeEnv:
         self._move(action)
         self.snake.insert(0, self.head)
 
-        reward = -0.01
+        reward = 0
         done = False
 
+        # 1️⃣ Collision (wall or self)
         if self._collision():
-            reward = -10
+            reward = -15
             done = True
             return reward, done, self.score
 
+        # 2️⃣ Distance-based reward (food)
         prev_dist = self._distance(self.snake[1], self.food)
         new_dist = self._distance(self.head, self.food)
 
         if new_dist < prev_dist:
-            reward += 0.1
-        else:
-            reward -= 0.1
+            reward += 0.5
 
+        # 3️⃣ Danger penalty (near wall or self)
+        danger_count = 0
+        if self._is_danger([self.head[0], self.head[1] - 1]):
+            danger_count += 1
+        if self._is_danger([self.head[0], self.head[1] + 1]):
+            danger_count += 1
+        if self._is_danger([self.head[0] - 1, self.head[1]]):
+            danger_count += 1
+        if self._is_danger([self.head[0] + 1, self.head[1]]):
+            danger_count += 1
+
+        if danger_count >= 2:
+            reward -= 1
+
+        # 4️⃣ Food eaten
         if self.head == self.food:
             self.score += 1
             reward = 10
@@ -75,6 +92,7 @@ class SnakeEnv:
         else:
             self.snake.pop()
 
+        # 5️⃣ Timeout (anti-loop)
         if self.frame_iteration > 100 * len(self.snake):
             reward = -10
             done = True
@@ -106,6 +124,7 @@ class SnakeEnv:
         }
         new_dir = dir_map[action]
 
+        # Prevent reverse move
         if (
             (self.direction == Direction.UP and new_dir == Direction.DOWN)
             or (self.direction == Direction.DOWN and new_dir == Direction.UP)
@@ -146,20 +165,23 @@ class SnakeEnv:
         food_left = self.food[0] < head[0]
         food_right = self.food[0] > head[0]
 
-        return np.array([
-            danger_up,
-            danger_down,
-            danger_left,
-            danger_right,
-            dir_up,
-            dir_down,
-            dir_left,
-            dir_right,
-            food_up,
-            food_down,
-            food_left,
-            food_right,
-        ], dtype=int)
+        return np.array(
+            [
+                danger_up,
+                danger_down,
+                danger_left,
+                danger_right,
+                dir_up,
+                dir_down,
+                dir_left,
+                dir_right,
+                food_up,
+                food_down,
+                food_left,
+                food_right,
+            ],
+            dtype=int,
+        )
 
     def _is_danger(self, pos):
         if (
